@@ -6,7 +6,7 @@
 #include <cstddef>
 #include <cstdlib>
 #include <gtest/gtest.h>
-#include <iostream>
+#include <limits>
 #include <string>
 
 template <typename T>
@@ -18,9 +18,10 @@ using KernelTestsDouble = KernelTests<double>;
 
 TEST_P(KernelTestsFloat, ExactTestSmallIntegers) {
   // Arrange
-  std::size_t M{100};
-  std::size_t N{70};
-  std::size_t K{50};
+  const auto &[kernel, shape]{GetParam()};
+  std::size_t M{shape.M};
+  std::size_t N{shape.N};
+  std::size_t K{shape.K};
 
   MatrixHandler<float> matrix_handler_A{
       M, K, 1000, FillPolicy::IntegerValue, {1, 4}, PaddingPolicy::FloatZero};
@@ -47,8 +48,8 @@ TEST_P(KernelTestsFloat, ExactTestSmallIntegers) {
   }
 
   // Act
-  kernels::naive_float(matrix_A, matrix_B, matrix_C, M, N, K, column_padded_A,
-                       column_padded_B, column_padded_C);
+  kernel.func(matrix_A, matrix_B, matrix_C, M, N, K, column_padded_A,
+              column_padded_B, column_padded_C);
 
   // Assert
   for (int i{}; i < M; ++i) {
@@ -78,14 +79,16 @@ TEST_P(KernelTestsFloat, ExactTestSmallIntegers) {
 
 TEST_P(KernelTestsFloat, ToleranceFP64FixedTol) {
   // Arrange
+  const auto &[kernel, shape]{GetParam()};
+  std::size_t M{shape.M};
+  std::size_t N{shape.N};
+  std::size_t K{shape.K};
 
-  double atol{1e-5};
-  double rtol{1e-4};
-  double total_tol{atol + rtol};
-
-  std::size_t M{100};
-  std::size_t N{70};
-  std::size_t K{50};
+  std::size_t k_factor{K + 1};
+  float epsilon{std::numeric_limits<float>::epsilon()};
+  float unit_roundoff{epsilon * 0.5f};
+  float gamma_safety_factor{2};
+  float error_formula_term{gamma_safety_factor * (K + 1) * epsilon};
 
   MatrixHandler<float> matrix_handler_A{
       M, K, 1000, FillPolicy::RealValue, {4.5, 10.7}, PaddingPolicy::FloatNaN};
@@ -103,12 +106,15 @@ TEST_P(KernelTestsFloat, ToleranceFP64FixedTol) {
   float *matrix_C{matrix_handler_C.data()};
   auto [row_C, column_C, column_padded_C]{matrix_handler_C.dimensions()};
 
+  std::vector<float> copy_matrix_C{};
   std::vector<double> fp64_matrix_C{};
 
   for (int i{}; i < row_C; ++i) {
     for (int j{}; j < column_padded_C; ++j) {
       fp64_matrix_C.push_back(
           static_cast<double>(matrix_C[i * column_padded_C + j]));
+
+      copy_matrix_C.push_back(matrix_C[i * column_padded_C + j]);
     }
   }
 
@@ -123,29 +129,41 @@ TEST_P(KernelTestsFloat, ToleranceFP64FixedTol) {
   }
 
   // Act
-  kernels::naive_float(matrix_A, matrix_B, matrix_C, M, N, K, column_padded_A,
-                       column_padded_B, column_padded_C);
+  kernel.func(matrix_A, matrix_B, matrix_C, M, N, K, column_padded_A,
+              column_padded_B, column_padded_C);
 
   // Assert
-  for (int i{}; i < row_C; ++i) {
-    for (int j{}; j < column_padded_C; ++j) {
-      if (j < column_C) {
-        std::cout << "c 32 : " << matrix_C[i * column_padded_C + j]
-                  << "c fp64 : " << fp64_matrix_C[i * column_padded_C + j]
-                  << "\n";
-        auto abs_res{std::abs(matrix_C[i * column_padded_C + j] -
-                              fp64_matrix_C[i * column_padded_C + j])};
-        EXPECT_LE(std::abs(abs_res), total_tol);
+  // std::cout << "c 32 : " << matrix_C[i * column_padded_C + j]
+  //                 << "c fp64 : " << fp64_matrix_C[i * column_padded_C + j]
+  //               << "\n";
+
+  for (int i{}; i < M; ++i) {
+    for (int j{}; j < N; ++j) {
+      auto abs_res{std::abs(matrix_C[i * column_padded_C + j] -
+                            fp64_matrix_C[i * column_padded_C + j])};
+      std::cout << "c 32 : " << matrix_C[i * column_padded_C + j]
+                << "c fp64 : " << fp64_matrix_C[i * column_padded_C + j]
+                << "\n";
+
+      for (int k{}; k < K; ++k) {
+        copy_matrix_C[i * column_padded_C + j] +=
+            matrix_A[i * column_padded_A + k] *
+            matrix_B[k * column_padded_B + j];
       }
+      float bound{error_formula_term * copy_matrix_C[i * column_padded_C + j]};
+      std::cout << "abs res : " << abs_res << "bound : " << bound << "\n";
+
+      EXPECT_LE(abs_res, bound);
     }
   }
 }
 
 TEST_P(KernelTestsFloat, SubBlock) {
   // Arrange
-  std::size_t M{15};
-  std::size_t N{9};
-  std::size_t K{10};
+  const auto &[kernel, shape]{GetParam()};
+  std::size_t M{shape.M};
+  std::size_t N{shape.N};
+  std::size_t K{shape.K};
 
   std::size_t sub_M{4};
   std::size_t sub_N{7};
@@ -200,9 +218,8 @@ TEST_P(KernelTestsFloat, SubBlock) {
   }
 
   // Act
-  kernels::naive_float(sub_matrix_A, sub_matrix_B, sub_matrix_C, sub_M, sub_N,
-                       sub_K, column_padded_A, column_padded_B,
-                       column_padded_C);
+  kernel.func(sub_matrix_A, sub_matrix_B, sub_matrix_C, sub_M, sub_N, sub_K,
+              column_padded_A, column_padded_B, column_padded_C);
 
   // Assert
   for (int i{}; i < row_C; ++i) {
@@ -250,19 +267,21 @@ INSTANTIATE_TEST_SUITE_P(
       KernelEntry<float> kernel_float{std::get<0>(info.param)};
       Shapes shape{std::get<1>(info.param)};
 
-      return kernel_float.name + "_" + std::to_string(shape.M) + "x" +
-             std::to_string(shape.N) + "x" + std::to_string(shape.K);
+      return (static_cast<std::string>(kernel_float.name)) + "_" +
+             std::to_string(shape.M) + "x" + std::to_string(shape.N) + "x" +
+             std::to_string(shape.K);
     });
 
 INSTANTIATE_TEST_SUITE_P(
     AllKernels, KernelTestsDouble,
-    ::testing::Combine(::testing::ValuesIn(get_kernels_float()),
+    ::testing::Combine(::testing::ValuesIn(get_kernels_double()),
                        ::testing::ValuesIn(get_shapes())),
     [](const auto &info) {
       auto test{info.param};
       KernelEntry<double> kernel_float{std::get<0>(info.param)};
       Shapes shape{std::get<1>(info.param)};
 
-      return kernel_float.name + "_" + std::to_string(shape.M) + "x" +
-             std::to_string(shape.N) + "x" + std::to_string(shape.K);
+      return (static_cast<std::string>(kernel_float.name)) + "_" +
+             std::to_string(shape.M) + "x" + std::to_string(shape.N) + "x" +
+             std::to_string(shape.K);
     });
