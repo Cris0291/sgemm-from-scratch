@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <gtest/gtest.h>
+#include <iostream>
 
 TEST(MatrixTests, PaddedCanariesTest) {
   // Arrange
@@ -83,4 +84,130 @@ TEST(MatrixTests, InitMatixIntegralFLoat) {
       }
     }
   }
+}
+
+TEST(MatrixTests, SubMatrixOriginTest) {
+  // Arrange
+  std::size_t row{70};
+  std::size_t column{40};
+  int seed{785};
+
+  std::size_t init_x{0};
+  std::size_t init_y{0};
+  std::size_t sub_x{10};
+  std::size_t sub_y{7};
+
+  MatrixHandler<float> matrix_handler{
+      row,          column,
+      seed,         FillPolicy::RealValue,
+      {4.5, 100.7}, PaddingPolicy::FloatSentinel,
+      1.0};
+
+  const float *matrix{matrix_handler.data()};
+  auto [row_matrix, column_matrix, column_padded]{matrix_handler.dimensions()};
+
+  // Act
+  auto [sub_matrix, sub_row, sub_column]{
+      matrix_handler.create_submatrix(init_x, init_y, sub_x, sub_y)};
+
+  // Assert
+  EXPECT_EQ(matrix[0 * column_padded + 0], sub_matrix[0 * column_padded + 0]);
+}
+
+TEST(MatrixTests, SubMatrixLastElement) {
+  // Arrange
+  std::size_t row{120};
+  std::size_t column{140};
+  int seed{785};
+
+  std::size_t init_x{118};
+  std::size_t init_y{138};
+  std::size_t sub_x{2};
+  std::size_t sub_y{2};
+
+  MatrixHandler<float> matrix_handler{row,         column,
+                                      seed,        FillPolicy::RealValue,
+                                      {3.5, 99.3}, PaddingPolicy::FloatSentinel,
+                                      1.0};
+
+  const float *matrix{matrix_handler.data()};
+  auto [row_matrix, column_matrix, column_padded]{matrix_handler.dimensions()};
+
+  // Act
+  auto [sub_matrix, sub_row, sub_column]{
+      matrix_handler.create_submatrix(init_x, init_y, sub_x, sub_y)};
+
+  // Assert
+  EXPECT_EQ(matrix[row * column_padded + column],
+            sub_matrix[sub_x * column_padded + sub_y]);
+}
+
+TEST(MatrixTests, SubMatrix1x1Block) {
+  // Arrange
+  std::size_t row{37};
+  std::size_t column{77};
+  int seed{85};
+
+  std::size_t init_x{1};
+  std::size_t init_y{10};
+  std::size_t sub_x{1};
+  std::size_t sub_y{1};
+
+  MatrixHandler<float> matrix_handler{row,         column,
+                                      seed,        FillPolicy::RealValue,
+                                      {7.7, 50.8}, PaddingPolicy::FloatSentinel,
+                                      1.0};
+
+  const float *matrix{matrix_handler.data()};
+  auto [row_matrix, column_matrix, column_padded]{matrix_handler.dimensions()};
+
+  // Act
+  auto [sub_matrix, sub_row, sub_column]{
+      matrix_handler.create_submatrix(init_x, init_y, sub_x, sub_y)};
+
+  // Assert
+  EXPECT_EQ(matrix[1 * column_padded + 10], sub_matrix[0]);
+}
+
+TEST(MatrixTests, SubMatrixMatchAddress) {
+  // Arrange
+  std::size_t row{48};
+  std::size_t column{97};
+  int seed{85};
+
+  std::size_t init_x{11};
+  std::size_t init_y{10};
+  std::size_t sub_x{13};
+  std::size_t sub_y{21};
+
+  MatrixHandler<float> matrix_handler{row,         column,
+                                      seed,        FillPolicy::RealValue,
+                                      {7.7, 50.8}, PaddingPolicy::FloatSentinel,
+                                      1.0};
+
+  const float *matrix{matrix_handler.data()};
+  auto [row_matrix, column_matrix, column_padded]{matrix_handler.dimensions()};
+
+  // Act
+  auto [sub_matrix, sub_row, sub_column]{
+      matrix_handler.create_submatrix(init_x, init_y, sub_x, sub_y)};
+
+  // Assert
+  for (int i{}; i < row_matrix; ++i) {
+    for (int j{}; j < column_matrix; ++j) {
+      if ((i >= init_x && i < init_x + sub_row) &&
+          (j >= init_y && j < init_y + sub_column)) {
+        std::size_t sub_i{init_x - i};
+        std::size_t sub_j{init_y - j};
+
+        std::cout << "i : " << i << "j : " << j << "sub i : " << sub_i
+                  << "sub j : " << sub_j << "\n";
+
+        // EXPECT_EQ(matrix[i * column_padded + j],
+        //         sub_matrix[0 * column_padded + 0]);
+      }
+    }
+  }
+
+  EXPECT_EQ(matrix[1 * column_padded + 10], sub_matrix[0]);
 }
