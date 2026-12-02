@@ -185,7 +185,7 @@ TEST(MatrixTests, SubMatrixMatchAddress) {
                                       {7.7, 50.8}, PaddingPolicy::FloatSentinel,
                                       1.0};
 
-  const float *matrix{matrix_handler.data()};
+  float *matrix{matrix_handler.data()};
   auto [row_matrix, column_matrix, column_padded]{matrix_handler.dimensions()};
 
   // Act
@@ -193,21 +193,61 @@ TEST(MatrixTests, SubMatrixMatchAddress) {
       matrix_handler.create_submatrix(init_x, init_y, sub_x, sub_y)};
 
   // Assert
+
+  float *ptr{matrix};
+  ptr += (init_x * column_padded + init_y);
+
   for (int i{}; i < row_matrix; ++i) {
     for (int j{}; j < column_matrix; ++j) {
       if ((i >= init_x && i < init_x + sub_row) &&
           (j >= init_y && j < init_y + sub_column)) {
-        std::size_t sub_i{init_x - i};
-        std::size_t sub_j{init_y - j};
+        ptr += 1;
+        sub_matrix += 1;
 
-        std::cout << "i : " << i << "j : " << j << "sub i : " << sub_i
-                  << "sub j : " << sub_j << "\n";
-
-        // EXPECT_EQ(matrix[i * column_padded + j],
-        //         sub_matrix[0 * column_padded + 0]);
+        EXPECT_EQ(ptr, sub_matrix);
       }
     }
   }
+}
 
-  EXPECT_EQ(matrix[1 * column_padded + 10], sub_matrix[0]);
+TEST(MatrixTests, SubMatrixSameValues) {
+  // Arrange
+  std::size_t row{48};
+  std::size_t column{97};
+  int seed{85};
+
+  std::size_t init_x{11};
+  std::size_t init_y{10};
+  std::size_t sub_x{13};
+  std::size_t sub_y{21};
+
+  MatrixHandler<float> matrix_handler{row,         column,
+                                      seed,        FillPolicy::RealValue,
+                                      {7.7, 50.8}, PaddingPolicy::FloatSentinel,
+                                      1.0};
+
+  float *matrix{matrix_handler.data()};
+  auto [row_matrix, column_matrix, column_padded]{matrix_handler.dimensions()};
+
+  // Act
+  auto [sub_matrix, sub_row, sub_column]{
+      matrix_handler.create_submatrix(init_x, init_y, sub_x, sub_y)};
+
+  // Assert
+
+  float *ptr{matrix};
+  ptr += (init_x * column_padded + init_y);
+
+  for (int i{}; i < row_matrix; ++i) {
+    for (int j{}; j < column_matrix; ++j) {
+      if ((i >= init_x && i < init_x + sub_row) &&
+          (j >= init_y && j < init_y + sub_column)) {
+        std::size_t sub_i{i - init_x};
+        std::size_t sub_j{j - init_y};
+
+        EXPECT_EQ(matrix[i * column_padded + j],
+                  sub_matrix[sub_i * column_padded + sub_j]);
+      }
+    }
+  }
 }
