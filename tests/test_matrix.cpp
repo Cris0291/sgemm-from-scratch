@@ -3,7 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <gtest/gtest.h>
-#include <iostream>
+#include <utility>
 
 TEST(MatrixTests, PaddedCanariesTest) {
   // Arrange
@@ -250,4 +250,44 @@ TEST(MatrixTests, SubMatrixSameValues) {
       }
     }
   }
+}
+
+TEST(MatrixTests, MovedMatrixTestAddress) {
+  // Arrange
+  MatrixHandler<float> matrix_handler{100,          50,
+                                      1000,         FillPolicy::RealValue,
+                                      {0.0, 100.0}, PaddingPolicy::FloatNaN};
+  const float *matrix{matrix_handler.data()};
+
+  // Act
+  MatrixHandler<float> matrix_moved{std::move(matrix_handler)};
+
+  // Assert
+  EXPECT_EQ(matrix_moved.data(), matrix);
+  EXPECT_EQ(matrix_handler.data(), nullptr);
+}
+
+TEST(MatrixTests, MovedMatrixTestDimensions) {
+  // Arrange
+  MatrixHandler<float> matrix_handler{100,          50,
+                                      1000,         FillPolicy::RealValue,
+                                      {0.0, 100.0}, PaddingPolicy::FloatNaN};
+  const float *matrix{matrix_handler.data()};
+  auto [row, column, column_padded]{matrix_handler.dimensions()};
+
+  // Act
+  MatrixHandler<float> matrix_moved{std::move(matrix_handler)};
+  auto [row_moved, column_moved,
+        column_padded_moved]{matrix_handler.dimensions()};
+
+  auto [row_new_matrix, column_new_matrix,
+        column_padded_new_matrix]{matrix_moved.dimensions()};
+
+  // Assert
+  EXPECT_EQ(row_moved, 0);
+  EXPECT_EQ(column_moved, 0);
+  EXPECT_EQ(column_padded_moved, 0);
+  EXPECT_EQ(row_new_matrix, row);
+  EXPECT_EQ(column_new_matrix, column);
+  EXPECT_EQ(column_padded_new_matrix, column_padded);
 }

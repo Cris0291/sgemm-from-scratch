@@ -13,9 +13,9 @@
 template <typename T>
 concept Float32Or64 = std::same_as<T, float> || std::same_as<T, double>;
 
-enum class FillPolicy { IntegerValue, RealValue };
+enum class FillPolicy { IntegerValue, RealValue, Empty };
 
-enum class PaddingPolicy { FloatNaN, FloatZero, FloatSentinel };
+enum class PaddingPolicy { FloatNaN, FloatZero, FloatSentinel, Empty };
 
 template <Float32Or64 Float> struct AlignedDeleter {
   void operator()(Float *ptr) const { std::free(ptr); }
@@ -133,9 +133,45 @@ public:
   }
 
   MatrixHandler(const MatrixHandler &other) = delete;
-  MatrixHandler(MatrixHandler &&other) noexcept = default;
+  MatrixHandler(MatrixHandler &&other) noexcept
+      : row(other.row), column(other.column), seed(other.seed),
+        fill_policy(other.fill_policy), padding_policy(other.padding_policy),
+        sentinel(other.sentinel), fill_range(other.fill_range) {
+    matrix = std::move(other.matrix);
+    column_padded = other.column_padded;
+
+    other.row = 0;
+    other.column = 0;
+    other.column_padded = 0;
+    other.seed = 0;
+    other.fill_policy = FillPolicy::Empty;
+    other.padding_policy = PaddingPolicy::Empty;
+    other.sentinel = 0;
+    other.fill_range = {};
+  };
+
   MatrixHandler &operator=(const MatrixHandler &other) = delete;
-  MatrixHandler &operator=(MatrixHandler &&other) noexcept = default;
+  MatrixHandler &operator=(MatrixHandler &&other) noexcept {
+    row = other.row;
+    column = other.column;
+    column_padded = other.column_padded;
+    seed = other.seed;
+    fill_policy = other.fill_policy;
+    padding_policy = other.padding_policy;
+    sentinel = other.sentinel;
+    fill_range = other.fill_range;
+
+    other.row = 0;
+    other.column = 0;
+    other.column_padded = 0;
+    other.seed = 0;
+    other.fill_policy = FillPolicy::Empty;
+    other.padding_policy = PaddingPolicy::Empty;
+    other.sentinel = 0;
+    other.fill_range = {};
+
+    matrix = std::move(other.matrix);
+  };
 
   const FloatType *data() const { return matrix.get(); }
 
